@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Кола">
+<meta name="theme-color" content="#07090c">
+<title>Кола</title>
+<style>
+/* Car dashboard: 70% Waze live map, 20% Spotify, 10% weather. Dark, big targets. */
+:root{--bg:#07090c;--panel:#11161d;--panel2:#1b232e;--ink:#eef3f8;--mute:#8d9aab;--acc:#33ccff;--r:18px;--gap:8px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#app{position:fixed;inset:0;display:grid;gap:var(--gap);
+  padding:max(var(--gap),env(safe-area-inset-top)) max(var(--gap),env(safe-area-inset-right)) max(var(--gap),env(safe-area-inset-bottom)) max(var(--gap),env(safe-area-inset-left));
+  grid-template:"map" 7fr "music" 2fr "wx" 1fr / minmax(0,1fr)}
+@media (orientation:landscape){#app{grid-template:"map music" 2fr "map wx" 1fr / minmax(0,7fr) minmax(0,3fr)}}
+.p{background:var(--panel);border-radius:var(--r);overflow:hidden;position:relative}
+#map{grid-area:map}#music{grid-area:music;container-type:size}#wx{grid-area:wx;container-type:size}
+#map iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#1b2430}
+svg{display:block;width:100%;height:100%}
+.btn{height:46px;min-width:46px;border:0;border-radius:13px;background:var(--panel2);color:var(--ink);font-size:15px;font-weight:600;font-family:inherit;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;flex:none}
+.btn:active{transform:scale(.96)}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn .i{width:22px;height:22px}
+.acc{background:var(--acc);color:#04121a}
+.glass{background:rgba(7,9,12,.86);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+/* map overlay */
+.top{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+.speed{flex:none;width:62px;height:62px;border-radius:50%;display:grid;place-content:center;text-align:center;border:2px solid var(--acc)}
+.speed b{font-size:24px;line-height:1}.speed small{font-size:11px;color:var(--mute)}
+.dest{flex:1;display:flex;flex-direction:column;gap:6px}
+.bar{display:flex;border-radius:15px;padding:4px;gap:4px}
+.bar input{flex:1;background:transparent;border:0;color:var(--ink);font-size:17px;padding:0 10px;height:46px;outline:none;-webkit-user-select:text;user-select:text}
+.bar input::placeholder{color:var(--mute)}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{height:36px;border-radius:18px;padding:0 14px;font-size:14px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.br{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px}
+.note{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;padding:8px 14px;border-radius:20px;font-size:13px;color:#ffd27a;white-space:nowrap}
+/* music */
+.mw{position:absolute;inset:0;padding:12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:stretch}
+.art{height:100%;aspect-ratio:1;border-radius:12px;background:var(--panel2);overflow:hidden;position:relative;color:var(--mute)}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.art .ph{position:absolute;inset:28%}
+.mi{display:flex;flex-direction:column;justify-content:center;gap:6px}
+.t1{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{height:4px;border-radius:2px;background:var(--panel2);overflow:hidden;margin:2px 0}
+.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width 1s linear}
+.ctl{display:flex;gap:8px;align-items:center}
+.ctl .play{width:54px;height:54px;border-radius:50%;padding:0}
+.ctl .play .i{width:26px;height:26px}
+.ctl .sp{margin-left:auto;font-size:13px;padding:0 10px}
+.off{position:absolute;inset:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:12px;text-align:center}
+.off p{width:100%;margin:0;color:var(--mute);font-size:14px}
+@container (max-width:330px){.mw{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}.art{justify-self:center}.ctl .sp{display:none}}
+@container (max-width:430px){.ctl .sp{display:none}}
+@container (max-height:110px){.art{display:none}.mw{grid-template-columns:minmax(0,1fr)}}
+/* weather */
+.wr{position:absolute;inset:0;display:flex;align-items:center;gap:12px;padding:6px 16px}
+.wi{height:min(46px,70cqh);aspect-ratio:1;flex:none;color:var(--acc)}
+.wt{font-size:clamp(22px,34cqh,32px);font-weight:700;flex:none}
+.wd{flex:1;display:flex;flex-direction:column}
+.wd b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wd small{color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clock{font-size:clamp(20px,32cqh,30px);font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+@container (max-width:340px){.wr{flex-wrap:wrap;align-content:center;row-gap:2px;padding:6px 14px}.wd{order:3;flex-basis:100%}.clock{margin-left:auto}}
+@container (max-width:340px) and (max-height:90px){.wd small{display:none}}
+/* sheets */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.sheet[hidden]{display:none}
+.card{background:var(--panel);border-radius:20px;padding:18px;width:min(480px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px;-webkit-user-select:text;user-select:text}
+.card h2{margin:0;font-size:20px}
+.card label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mute)}
+.card input,.card select,.card textarea{background:var(--panel2);border:0;border-radius:12px;color:var(--ink);font:16px/1.3 inherit;font-family:inherit;padding:12px}
+.card textarea{min-height:84px;resize:vertical;word-break:break-all}
+.card .row{display:flex;gap:8px;flex-wrap:wrap}
+.card .hint{font-size:13px;color:var(--mute);margin:0}
+.card code{font-size:12px;background:var(--panel2);padding:8px;border-radius:8px;word-break:break-all;display:block}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:12px 18px;border-radius:14px;z-index:10;font-size:14px}
+.toast[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.prog i{transition:none}.btn:active{transform:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="map" class="p">
+    <iframe id="waze" title="Waze карта" allow="geolocation"></iframe>
+    <div class="top">
+      <div class="speed glass"><b id="spd">–</b><small>км/ч</small></div>
+      <div class="dest">
+        <form class="bar glass" id="destForm">
+          <input id="destIn" placeholder="Накъде?" enterkeyhint="go" autocomplete="off">
+          <button class="btn acc" type="submit" aria-label="Тръгни"><span class="i" data-i="go"></span></button>
+          <button class="btn" type="button" id="bSet" aria-label="Настройки"><span class="i" data-i="gear"></span></button>
+        </form>
+        <div class="chips" id="chips"></div>
+      </div>
+    </div>
+    <div class="br">
+      <button class="btn glass" id="bCenter" aria-label="Центрирай"><span class="i" data-i="target"></span></button>
+      <button class="btn glass" id="bWaze">Waze</button>
+    </div>
+    <div class="note glass" id="gpsNote" hidden>Няма GPS — показвам София</div>
+  </section>
+
+  <section id="music" class="p">
+    <div class="off" id="mOff">
+      <p>Свържи Spotify, за да виждаш и управляваш музиката</p>
+      <button class="btn acc" id="bConnect">Свържи Spotify</button>
+      <button class="btn" id="bOpenSp1">Отвори Spotify</button>
+    </div>
+    <div class="mw" id="mOn" hidden>
+      <div class="art"><span class="ph" data-i="note"></span><img id="mArt" alt="" hidden></div>
+      <div class="mi">
+        <div class="t1" id="mTitle">Нищо не свири</div>
+        <div class="t2" id="mArtist">Пусни музика от Spotify</div>
+        <div class="prog"><i id="mBar"></i></div>
+        <div class="ctl">
+          <button class="btn" id="bPrev" aria-label="Предишна"><span class="i" data-i="prev"></span></button>
+          <button class="btn acc play" id="bPlay" aria-label="Пусни / пауза"><span class="i" data-i="play"></span></button>
+          <button class="btn" id="bNext" aria-label="Следваща"><span class="i" data-i="next"></span></button>
+          <button class="btn sp" id="bOpenSp2">Spotify</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="wx" class="p">
+    <div class="wr">
+      <span class="wi" id="wIco"></span>
+      <span class="wt" id="wTemp">–°</span>
+      <span class="wd"><b id="wDesc">Зареждане…</b><small id="wNext"></small></span>
+      <span class="clock" id="clock">--:--</span>
+    </div>
+  </section>
+</div>
+
+<div class="sheet" id="set" hidden>
+  <form class="card" id="setForm">
+    <h2>Настройки</h2>
+    <label>Адрес „Вкъщи“<input id="cHome" autocomplete="off"></label>
+    <label>Адрес „Работа“<input id="cWork" autocomplete="off"></label>
+    <label>Език на картата
+      <select id="cLang"><option value="bg">Български (км)</option><option value="en">English</option></select>
+    </label>
+    <label>Spotify Client ID<input id="cSpId" autocomplete="off" spellcheck="false"></label>
+    <p class="hint">Redirect URI за Spotify Developer Dashboard:</p>
+    <code id="ruTxt"></code>
+    <label>Код за свързване (ако си влязъл в Spotify през Safari)<textarea id="cCode" spellcheck="false" placeholder="Постави кода тук"></textarea></label>
+    <div class="row">
+      <button class="btn acc" type="submit">Запази</button>
+      <button class="btn" type="button" id="bSpOut">Изключи Spotify</button>
+      <button class="btn" type="button" id="bSetClose">Затвори</button>
+    </div>
+  </form>
+</div>
+
+<div class="sheet" id="handoff" hidden>
+  <div class="card">
+    <h2>Spotify е свързан</h2>
+    <p class="hint">Влязъл си през Safari. Копирай кода, отвори „Кола“ от началния екран → ⚙ → постави го в „Код за свързване“ → Запази.</p>
+    <textarea id="hoCode" readonly></textarea>
+    <div class="row">
+      <button class="btn acc" id="bCopy">Копирай</button>
+      <button class="btn" id="bHoClose">Затвори</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast glass" id="toast" hidden></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let cfg=Object.assign({spId:'',home:'',work:'',lang:'bg'},store.get('cfg',{}));
+let tok=store.get('sp_tok',{});
+const FALLBACK={lat:42.6977,lon:23.3219,kmh:0};
+const RU=location.origin+location.pathname;
+
+/* icons */
+const ICO={
+ go:'<path d="M3 11l18-8-8 18-2-8z" fill="currentColor"/>',
+ gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+ target:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+ play:'<path d="M7.5 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/>',
+ pause:'<rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/>',
+ next:'<path d="M5 5v14l10-7z" fill="currentColor"/><path d="M18.5 5v14"/>',
+ prev:'<path d="M19 5v14L9 12z" fill="currentColor"/><path d="M5.5 5v14"/>',
+ note:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+ sun:'<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+ moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+ cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11 3.5 3.5 0 0 0 7 18z"/>',
+ partly:'<path d="M8 2.5V4M2.5 8H4M4.1 4.1l1 1M11.9 4.1l-1 1"/><path d="M5 10.5a3.2 3.2 0 0 1 5.8-2.2"/><path d="M9 20h8.5a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 8.4 13.5 3.25 3.25 0 0 0 9 20z"/>',
+ fog:'<path d="M4 8h16M2 12h20M5 16h14M8 20h8"/>',
+ rain:'<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5.5 5.5 0 0 0 6.8 8 3 3 0 0 0 7 14z"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
+ snow:'<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5.5 5.5 0 0 0 6.8 8 3 3 0 0 0 7 14z"/><path d="M8 18h.01M12 19.5h.01M16 18h.01M10 22h.01M14 22h.01"/>',
+ storm:'<path d="M7 13h10a3.5 3.5 0 0 0 .5-6.96A5.5 5.5 0 0 0 6.8 7 3 3 0 0 0 7 13z"/><path d="M12.5 14l-2 4h3l-2 4"/>'
+};
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICO[k]}</svg>`;
+document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=ic(e.dataset.i));
+
+let toastT;
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3500)}
+
+/* open native apps (custom scheme first, web fallback) */
+function openApp(scheme,web){
+  const t=setTimeout(()=>{if(!document.hidden)location.href=web},1600);
+  document.addEventListener('visibilitychange',()=>clearTimeout(t),{once:true});
+  location.href=scheme;
+}
+
+/* ---------- map + GPS ---------- */
+let pos=null,hadFix=false,mapCenter=null,mapAt=0,zoomAdj=0;
+function dist(a,b){const R=6371e3,t=Math.PI/180,dLa=(b.lat-a.lat)*t,dLo=(b.lon-a.lon)*t;
+  const x=Math.sin(dLa/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function setMap(force){
+  const p=pos||FALLBACK,now=Date.now();
+  if(!force&&mapCenter&&(dist(p,mapCenter)<400||now-mapAt<45000))return;
+  mapCenter={lat:p.lat,lon:p.lon};mapAt=now;
+  const z=Math.max(10,Math.min(17,(p.kmh>90?13:p.kmh>50?14:15)+zoomAdj));
+  const lang=cfg.lang==='en'?'':encodeURIComponent(cfg.lang)+'/';
+  $('#waze').src=`https://embed.waze.com/${lang}iframe?zoom=${z}&lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}&pin=1`;
+}
+function onPos(g){
+  const c=g.coords;
+  pos={lat:c.latitude,lon:c.longitude,kmh:c.speed!=null&&c.speed>=0?c.speed*3.6:0};
+  $('#spd').textContent=c.speed!=null&&c.speed>=0?Math.round(pos.kmh):'–';
+  $('#gpsNote').hidden=true;
+  const first=!hadFix;hadFix=true;setMap(first);
+  if(first||!wxPos||dist(pos,wxPos)>5000)loadWx();
+}
+function onErr(){if(!hadFix){$('#gpsNote').hidden=false;if(!wxPos)loadWx()}}
+if('geolocation' in navigator)navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:3000,timeout:20000});else onErr();
+setMap(true);
+$('#bCenter').onclick=()=>{zoomAdj=0;setMap(true)};
+$('#bWaze').onclick=()=>openApp('waze://','https://waze.com/ul');
+
+/* destinations */
+function go(q){
+  q=(q||'').trim();if(!q)return;
+  let r=store.get('recent',[]).filter(x=>x!==q&&x!==cfg.home&&x!==cfg.work);
+  if(q!==cfg.home&&q!==cfg.work){r.unshift(q);store.set('recent',r.slice(0,5))}
+  drawChips();$('#destIn').value='';$('#destIn').blur();
+  const e=encodeURIComponent(q);
+  openApp('waze://?q='+e+'&navigate=yes','https://waze.com/ul?q='+e+'&navigate=yes');
+}
+function drawChips(){
+  const el=$('#chips');el.textContent='';
+  const add=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn glass chip';b.textContent=label;b.onclick=fn;el.appendChild(b)};
+  add('Вкъщи',()=>cfg.home?go(cfg.home):openSet('cHome'));
+  add('Работа',()=>cfg.work?go(cfg.work):openSet('cWork'));
+  store.get('recent',[]).slice(0,4).forEach(q=>add(q,()=>go(q)));
+}
+$('#destForm').onsubmit=e=>{e.preventDefault();go($('#destIn').value)};
+drawChips();
+
+/* ---------- weather (Open-Meteo, no key) ---------- */
+const WX={0:['Ясно','sun'],1:['Предимно ясно','partly'],2:['Разкъсана облачност','partly'],3:['Облачно','cloud'],45:['Мъгла','fog'],48:['Мъгла','fog'],
+ 51:['Ръмеж','rain'],53:['Ръмеж','rain'],55:['Ръмеж','rain'],56:['Леден ръмеж','rain'],57:['Леден ръмеж','rain'],61:['Слаб дъжд','rain'],63:['Дъжд','rain'],65:['Силен дъжд','rain'],
+ 66:['Леден дъжд','rain'],67:['Леден дъжд','rain'],71:['Слаб сняг','snow'],73:['Сняг','snow'],75:['Силен сняг','snow'],77:['Снежни зърна','snow'],
+ 80:['Превалявания','rain'],81:['Превалявания','rain'],82:['Порой','rain'],85:['Снеговалеж','snow'],86:['Силен снеговалеж','snow'],95:['Гръмотевици','storm'],96:['Буря с град','storm'],99:['Буря с град','storm']};
+let wxPos=null,wxAt=0;
+async function loadWx(){
+  const p=pos||FALLBACK;wxPos={lat:p.lat,lon:p.lon};wxAt=Date.now();
+  try{
+    const u=`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,precipitation_probability&forecast_hours=4&timezone=auto`;
+    const r=await fetch(u);if(!r.ok)throw 0;const j=await r.json();
+    const c=j.current,w=WX[c.weather_code]||['—','cloud'];
+    const kind=w[1]==='sun'&&!c.is_day?'moon':w[1];
+    $('#wIco').innerHTML=ic(kind);
+    $('#wTemp').textContent=Math.round(c.temperature_2m)+'°';
+    $('#wDesc').textContent=w[0];
+    const h=j.hourly||{},pr=(h.precipitation_probability||[]).slice(1,4),tp=h.temperature_2m||[];
+    const maxP=pr.length?Math.max(...pr):0;
+    $('#wNext').textContent=maxP>=30?`Валежи ${maxP}% до 3 ч`:(tp[3]!=null?`След 3 ч: ${Math.round(tp[3])}°`:'');
+  }catch(e){$('#wDesc').textContent='Няма връзка';$('#wNext').textContent=''}
+}
+setInterval(()=>{if(Date.now()-wxAt>600000)loadWx()},60000);
+function clock(){const d=new Date();$('#clock').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+clock();setInterval(clock,5000);
+
+/* ---------- Spotify (Web API, PKCE) ---------- */
+const SCOPE='user-read-playback-state user-modify-playback-state user-read-currently-playing';
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function rnd(n){const a=new Uint8Array(n);crypto.getRandomValues(a);const s='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';return Array.from(a,x=>s[x%62]).join('')}
+function saveTok(j){tok={access:j.access_token,refresh:j.refresh_token||tok.refresh,exp:Date.now()+(j.expires_in||3600)*1000};store.set('sp_tok',tok)}
+const connected=()=>!!(cfg.spId&&tok.refresh);
+async function spLogin(){
+  if(!cfg.spId){openSet('cSpId');toast('Първо въведи Spotify Client ID');return}
+  const v=rnd(64);store.set('sp_v',v);
+  const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  const q=new URLSearchParams({client_id:cfg.spId,response_type:'code',redirect_uri:RU,code_challenge_method:'S256',code_challenge:ch,scope:SCOPE,state:b64u(new TextEncoder().encode(JSON.stringify({id:cfg.spId,v})))});
+  location.href='https://accounts.spotify.com/authorize?'+q;
+}
+let handoff=false;
+async function spCallback(){
+  const q=new URLSearchParams(location.search),code=q.get('code');
+  if(!code&&!q.get('error'))return;
+  history.replaceState(null,'',RU);
+  if(!code){toast('Spotify: достъпът е отказан');return}
+  let st={};try{st=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(q.get('state').replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))))}catch(e){}
+  const id=cfg.spId||st.id,v=store.get('sp_v','')||st.v;
+  try{
+    const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:RU,client_id:id,code_verifier:v})});
+    const j=await r.json();if(!r.ok)throw 0;
+    const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
+    if(ios&&!navigator.standalone){handoff=true;$('#hoCode').value=id+':'+j.refresh_token;$('#handoff').hidden=false;return}
+    cfg.spId=id;store.set('cfg',cfg);saveTok(j);toast('Spotify е свързан');
+  }catch(e){toast('Spotify входът не успя — провери Client ID и Redirect URI')}
+}
+async function spToken(){
+  if(tok.access&&Date.now()<tok.exp-60000)return tok.access;
+  if(!tok.refresh||!cfg.spId)return null;
+  try{
+    const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({grant_type:'refresh_token',refresh_token:tok.refresh,client_id:cfg.spId})});
+    if(!r.ok){if(r.status===400||r.status===401){tok={};store.set('sp_tok',tok);showMusic()}return null}
+    saveTok(await r.json());return tok.access;
+  }catch(e){return null}
+}
+async function sp(path,method='GET'){
+  const t=await spToken();if(!t)return{ok:false,status:401};
+  return fetch('https://api.spotify.com/v1'+path,{method,headers:{Authorization:'Bearer '+t}});
+}
+let np=null;
+const curProg=()=>np&&np.item?Math.min(np.item.duration_ms,np.prog+(np.playing?Date.now()-np.at:0)):0;
+function showMusic(){const on=connected();$('#mOn').hidden=!on;$('#mOff').hidden=on}
+function drawNP(){
+  const it=np&&np.item;
+  $('#mTitle').textContent=it?it.name:'Нищо не свири';
+  $('#mArtist').textContent=it?((it.artists||[]).map(a=>a.name).join(', ')||(it.show&&it.show.name)||''):'Пусни музика от Spotify';
+  const imgs=it?((it.album&&it.album.images)||it.images||[]):[];
+  const u=imgs.length?imgs[Math.min(1,imgs.length-1)].url:'',a=$('#mArt');
+  if(u){if(a.getAttribute('src')!==u)a.src=u;a.hidden=false}else a.hidden=true;
+  $('#bPlay').innerHTML=`<span class="i">${ic(np&&np.playing?'pause':'play')}</span>`;
+  tick();
+}
+function tick(){const d=np&&np.item?np.item.duration_ms:0;$('#mBar').style.width=d?(curProg()/d*100).toFixed(1)+'%':'0%'}
+setInterval(tick,1000);
+async function poll(){
+  if(document.hidden||handoff||!connected())return;
+  try{
+    const r=await sp('/me/player');
+    if(r.status===401){showMusic();return}
+    if(r.status===204){np=null;drawNP();return}
+    if(!r.ok)return;
+    const j=await r.json();
+    np={playing:j.is_playing,prog:j.progress_ms||0,at:Date.now(),item:j.item};drawNP();
+  }catch(e){}
+}
+async function ctl(a){
+  if(!connected()){spLogin();return}
+  const m={play:['/me/player/play','PUT'],pause:['/me/player/pause','PUT'],next:['/me/player/next','POST'],prev:['/me/player/previous','POST']}[a];
+  if(np&&(a==='play'||a==='pause')){np.prog=curProg();np.at=Date.now();np.playing=a==='play';drawNP()}
+  try{
+    const r=await sp(m[0],m[1]);
+    if(r.status===404)toast('Няма активно устройство — отвори Spotify и пусни песен');
+    else if(r.status===403)toast('Управлението изисква Spotify Premium');
+  }catch(e){toast('Няма връзка със Spotify')}
+  setTimeout(poll,700);
+}
+$('#bPlay').onclick=()=>ctl(np&&np.playing?'pause':'play');
+$('#bNext').onclick=()=>ctl('next');
+$('#bPrev').onclick=()=>ctl('prev');
+$('#bConnect').onclick=spLogin;
+const openSp=()=>openApp('spotify://','https://open.spotify.com');
+$('#bOpenSp1').onclick=openSp;$('#bOpenSp2').onclick=openSp;
+setInterval(poll,4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){poll();if(Date.now()-wxAt>600000)loadWx()}});
+
+/* ---------- settings ---------- */
+$('#ruTxt').textContent=RU;
+function openSet(focusId){
+  $('#cHome').value=cfg.home;$('#cWork').value=cfg.work;$('#cLang').value=cfg.lang;$('#cSpId').value=cfg.spId;$('#cCode').value='';
+  $('#set').hidden=false;if(focusId)setTimeout(()=>$('#'+focusId).focus(),50);
+}
+$('#bSet').onclick=()=>openSet();
+$('#bSetClose').onclick=()=>$('#set').hidden=true;
+$('#setForm').onsubmit=e=>{
+  e.preventDefault();
+  const langChanged=cfg.lang!==$('#cLang').value;
+  cfg.home=$('#cHome').value.trim();cfg.work=$('#cWork').value.trim();cfg.lang=$('#cLang').value;cfg.spId=$('#cSpId').value.trim();
+  const code=$('#cCode').value.trim();
+  if(code){const i=code.indexOf(':');if(i>0){cfg.spId=code.slice(0,i);tok={refresh:code.slice(i+1)}}else tok={refresh:code};store.set('sp_tok',tok)}
+  store.set('cfg',cfg);$('#set').hidden=true;drawChips();showMusic();poll();
+  if(langChanged)setMap(true);
+  toast('Запазено');
+};
+$('#bSpOut').onclick=()=>{tok={};store.set('sp_tok',tok);np=null;drawNP();showMusic();toast('Spotify е изключен')};
+$('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#hoCode').value);toast('Копирано')}catch(e){$('#hoCode').select();toast('Маркирай и копирай ръчно')}};
+$('#bHoClose').onclick=()=>$('#handoff').hidden=true;
+
+/* keep the screen on while driving */
+let wl=null;
+async function wake(){try{if('wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}}catch(e){}}
+document.addEventListener('click',wake);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+
+$('#wIco').innerHTML=ic('cloud');
+showMusic();drawNP();
+spCallback().then(()=>{showMusic();poll()});
+}
+</script>
+</body>
+</html>
